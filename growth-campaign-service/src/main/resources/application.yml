@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: growth-campaign
+  profiles:
+    active: local
+
+server:
+  port: 8080
