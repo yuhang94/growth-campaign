@@ -21,6 +21,8 @@ public class CampaignActionExecutionDO {
     private Integer stepNo;
     private String actionType;
     private String actionProvider;
+    private String executionMode;
+    private String dispatchId;
     private String status;
     private String message;
     private LocalDateTime executedTime;

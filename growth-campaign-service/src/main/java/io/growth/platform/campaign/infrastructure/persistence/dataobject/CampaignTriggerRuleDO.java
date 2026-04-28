@@ -19,7 +19,12 @@ public class CampaignTriggerRuleDO {
     private Long campaignId;
     private String eventName;
     private Long segmentId;
+    private String conditionsJson;
+    private Boolean frequencyEnabled;
     private Integer dedupWindowSec;
+    private Integer frequencyWindowSec;
+    private Integer frequencyLimit;
+    private String frequencyFailStrategy;
 
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdTime;

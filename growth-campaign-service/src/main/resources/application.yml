@@ -18,6 +18,9 @@ mybatis-plus:
 
 rocketmq:
   name-server: localhost:9876
+  producer:
+    group: campaign-producer-group
+    send-message-timeout: 3000
 
 springdoc:
   swagger-ui:

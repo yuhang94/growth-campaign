@@ -17,6 +17,7 @@ public class CampaignExecution {
     private String userId;
     private Long segmentId;
     private ExecutionStatus status;
+    private Integer currentStepNo;
     private String message;
     private LocalDateTime triggerTime;
     private LocalDateTime finishedTime;

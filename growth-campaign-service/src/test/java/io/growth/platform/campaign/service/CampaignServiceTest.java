@@ -6,23 +6,32 @@ import io.growth.platform.campaign.api.dto.CampaignDTO;
 import io.growth.platform.campaign.api.dto.CampaignExecutionDTO;
 import io.growth.platform.campaign.api.dto.CampaignStatusUpdateRequest;
 import io.growth.platform.campaign.api.dto.CampaignTriggerRuleDTO;
+import io.growth.platform.campaign.api.enums.ActionExecutionMode;
 import io.growth.platform.campaign.api.dto.FrequencyCheckAcquireResult;
 import io.growth.platform.campaign.api.dto.NormalizedBehaviorEvent;
 import io.growth.platform.campaign.api.dto.ProfileSegmentMatchResult;
 import io.growth.platform.campaign.api.enums.CampaignActionType;
 import io.growth.platform.campaign.api.enums.CampaignStatus;
+import io.growth.platform.campaign.api.enums.ExecutionStatus;
 import io.growth.platform.campaign.api.enums.TriggerType;
 import io.growth.platform.campaign.client.FrequencyControlClient;
 import io.growth.platform.campaign.client.ProfileSegmentClient;
+import io.growth.platform.campaign.domain.model.ActionRetryOutbox;
+import io.growth.platform.campaign.domain.model.CampaignEventConsumeLog;
 import io.growth.platform.campaign.domain.model.CampaignDefinition;
+import io.growth.platform.campaign.domain.model.CampaignActionExecution;
 import io.growth.platform.campaign.domain.model.CampaignExecution;
+import io.growth.platform.campaign.domain.repository.CampaignEventConsumeLogRepository;
+import io.growth.platform.campaign.domain.repository.ActionRetryOutboxRepository;
 import io.growth.platform.campaign.domain.repository.CampaignActionExecutionRepository;
 import io.growth.platform.campaign.domain.repository.CampaignDefinitionRepository;
 import io.growth.platform.campaign.domain.repository.CampaignExecutionRepository;
+import io.growth.platform.campaign.domain.repository.CampaignTriggerAuditRepository;
 import io.growth.platform.campaign.service.action.CampaignActionExecutor;
 import io.growth.platform.campaign.service.action.CouponCampaignActionExecutor;
 import io.growth.platform.campaign.service.action.IncentiveCampaignActionExecutor;
 import io.growth.platform.campaign.service.action.MessageCampaignActionExecutor;
+import io.growth.platform.campaign.service.resolver.AttributeResolver;
 import io.growth.platform.common.core.result.Result;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +54,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -61,6 +71,15 @@ class CampaignServiceTest {
     private CampaignActionExecutionRepository campaignActionExecutionRepository;
 
     @Mock
+    private ActionRetryOutboxRepository actionRetryOutboxRepository;
+
+    @Mock
+    private CampaignEventConsumeLogRepository campaignEventConsumeLogRepository;
+
+    @Mock
+    private CampaignTriggerAuditRepository campaignTriggerAuditRepository;
+
+    @Mock
     private ProfileSegmentClient segmentClient;
 
     @Mock
@@ -73,12 +92,16 @@ class CampaignServiceTest {
     private CampaignExecutionService campaignExecutionService;
     private CampaignTriggerService campaignTriggerService;
     private FrequencyControlService frequencyControlService;
+    private CampaignMetricsRecorder metricsRecorder;
     private final AtomicLong campaignIdGenerator = new AtomicLong(1);
     private final AtomicLong executionIdGenerator = new AtomicLong(1);
+    private final AtomicLong actionExecutionIdGenerator = new AtomicLong(1);
     private final Map<Long, CampaignDefinition> campaigns = new HashMap<>();
     private final Map<String, Long> campaignCodeIndex = new HashMap<>();
     private final Map<Long, CampaignExecution> executions = new HashMap<>();
     private final Map<String, Long> executionKeyIndex = new HashMap<>();
+    private final Map<Long, CampaignActionExecution> actionExecutions = new HashMap<>();
+    private final Map<String, CampaignEventConsumeLog> consumeLogs = new HashMap<>();
 
     @BeforeEach
     void setUp() {
@@ -89,21 +112,29 @@ class CampaignServiceTest {
         );
         stubRepositories();
         CampaignAssembler campaignAssembler = new CampaignAssembler();
+        metricsRecorder = new CampaignMetricsRecorder();
         actionOrchestrator = new ActionOrchestrator(executors);
-        frequencyControlService = new FrequencyControlService(frequencyControlClient);
+        frequencyControlService = new FrequencyControlService(frequencyControlClient, metricsRecorder);
         campaignCommandService = new CampaignCommandService(campaignDefinitionRepository, campaignAssembler);
         campaignQueryService = new CampaignQueryService(campaignDefinitionRepository, campaignExecutionRepository, campaignAssembler);
         campaignExecutionService = new CampaignExecutionService(
                 campaignExecutionRepository,
                 campaignActionExecutionRepository,
-                actionOrchestrator
+                campaignDefinitionRepository,
+                actionRetryOutboxRepository,
+                actionOrchestrator,
+                metricsRecorder
         );
         campaignTriggerService = new CampaignTriggerService(
                 campaignDefinitionRepository,
                 segmentClient,
                 frequencyControlService,
                 campaignExecutionService,
-                campaignAssembler
+                campaignAssembler,
+                new CampaignEventConsumeService(campaignEventConsumeLogRepository, metricsRecorder),
+                new CampaignAuditService(campaignTriggerAuditRepository),
+                metricsRecorder,
+                new TriggerConditionEvaluator(List.<AttributeResolver>of())
         );
         campaignService = new CampaignService(
                 campaignCommandService,
@@ -272,6 +303,45 @@ class CampaignServiceTest {
         assertTrue(executions.get(0).getActionExecutions().isEmpty());
     }
 
+    @Test
+    void handleNormalizedEvent_asyncAction_waitsForCallback() {
+        CampaignCreateRequest request = newCreateRequest();
+        request.setDefaultExecutionMode(ActionExecutionMode.ASYNC);
+        request.getActions().get(0).setExecutionMode(ActionExecutionMode.ASYNC);
+
+        CampaignDTO created = campaignService.create(request);
+        CampaignStatusUpdateRequest statusRequest = new CampaignStatusUpdateRequest();
+        statusRequest.setStatus(CampaignStatus.ONLINE);
+        campaignService.updateStatus(created.getId(), statusRequest);
+
+        ProfileSegmentMatchResult matchResult = new ProfileSegmentMatchResult();
+        matchResult.setSegmentId(1001L);
+        matchResult.setUserId("u10001");
+        matchResult.setMatched(true);
+        when(segmentClient.match(any())).thenReturn(Result.success(matchResult));
+
+        NormalizedBehaviorEvent event = new NormalizedBehaviorEvent(
+                "trace002",
+                "evt002",
+                "default",
+                "u10001",
+                "order_paid",
+                "ORDER",
+                LocalDateTime.now(),
+                "SDK",
+                "order-service",
+                Map.of()
+        );
+
+        List<CampaignExecutionDTO> matchedExecutions = campaignService.handleNormalizedEvent(event);
+
+        assertEquals(1, matchedExecutions.size());
+        assertEquals(ExecutionStatus.WAITING_ACTION, matchedExecutions.get(0).getStatus());
+        assertEquals(io.growth.platform.campaign.api.enums.ActionExecutionStatus.PENDING_DISPATCH,
+                matchedExecutions.get(0).getActionExecutions().get(0).getStatus());
+        verify(actionRetryOutboxRepository).insert(any(ActionRetryOutbox.class));
+    }
+
     private CampaignCreateRequest newCreateRequest() {
         CampaignCreateRequest request = new CampaignCreateRequest();
         request.setCampaignCode("pay_success_coupon_001");
@@ -369,8 +439,34 @@ class CampaignServiceTest {
             executionKeyIndex.put(executionKey(execution.getCampaignId(), execution.getTriggerEventId(), execution.getUserId()), execution.getId());
             return null;
         }).when(campaignExecutionRepository).update(any(CampaignExecution.class));
-        doAnswer(invocation -> null).when(campaignActionExecutionRepository)
+        when(campaignEventConsumeLogRepository.findBySourceTopicAndEventId(anyString(), anyString()))
+                .thenAnswer(invocation -> Optional.ofNullable(consumeLogs.get(invocation.getArgument(0) + ":" + invocation.getArgument(1))));
+        doAnswer(invocation -> {
+            CampaignEventConsumeLog consumeLog = invocation.getArgument(0);
+            consumeLogs.put(consumeLog.getSourceTopic() + ":" + consumeLog.getEventId(), consumeLog);
+            return null;
+        }).when(campaignEventConsumeLogRepository).insert(any(CampaignEventConsumeLog.class));
+        doAnswer(invocation -> {
+            CampaignEventConsumeLog consumeLog = invocation.getArgument(0);
+            consumeLogs.put(consumeLog.getSourceTopic() + ":" + consumeLog.getEventId(), consumeLog);
+            return null;
+        }).when(campaignEventConsumeLogRepository).update(any(CampaignEventConsumeLog.class));
+        doAnswer(invocation -> {
+            List<CampaignActionExecution> items = invocation.getArgument(2);
+            for (CampaignActionExecution item : items) {
+                if (item.getId() == null) {
+                    item.setId(actionExecutionIdGenerator.getAndIncrement());
+                }
+                actionExecutions.put(item.getId(), item);
+            }
+            return null;
+        }).when(campaignActionExecutionRepository)
                 .batchInsert(anyLong(), anyLong(), any());
+        doAnswer(invocation -> {
+            CampaignActionExecution actionExecution = invocation.getArgument(0);
+            actionExecutions.put(actionExecution.getId(), actionExecution);
+            return null;
+        }).when(campaignActionExecutionRepository).update(any(CampaignActionExecution.class));
     }
 
     private String executionKey(Long campaignId, String triggerEventId, String userId) {

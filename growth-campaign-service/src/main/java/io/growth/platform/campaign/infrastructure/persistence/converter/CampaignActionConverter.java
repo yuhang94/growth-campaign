@@ -1,5 +1,6 @@
 package io.growth.platform.campaign.infrastructure.persistence.converter;
 
+import io.growth.platform.campaign.api.enums.ActionExecutionMode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -20,12 +21,14 @@ public interface CampaignActionConverter {
     ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     @Mapping(target = "actionType", source = "actionType", qualifiedByName = "actionTypeToString")
+    @Mapping(target = "executionMode", source = "executionMode", qualifiedByName = "executionModeToString")
     @Mapping(target = "actionConfigJson", source = "actionConfig", qualifiedByName = "mapToJson")
     @Mapping(target = "createdTime", ignore = true)
     @Mapping(target = "updatedTime", ignore = true)
     CampaignActionDO toDataObject(CampaignAction domain);
 
     @Mapping(target = "actionType", source = "actionType", qualifiedByName = "stringToActionType")
+    @Mapping(target = "executionMode", source = "executionMode", qualifiedByName = "stringToExecutionMode")
     @Mapping(target = "actionConfig", source = "actionConfigJson", qualifiedByName = "jsonToMap")
     CampaignAction toDomain(CampaignActionDO dataObject);
 
@@ -37,6 +40,16 @@ public interface CampaignActionConverter {
     @Named("stringToActionType")
     default CampaignActionType stringToActionType(String actionType) {
         return actionType == null || actionType.isBlank() ? null : CampaignActionType.valueOf(actionType);
+    }
+
+    @Named("executionModeToString")
+    default String executionModeToString(ActionExecutionMode executionMode) {
+        return executionMode == null ? null : executionMode.name();
+    }
+
+    @Named("stringToExecutionMode")
+    default ActionExecutionMode stringToExecutionMode(String executionMode) {
+        return executionMode == null || executionMode.isBlank() ? null : ActionExecutionMode.valueOf(executionMode);
     }
 
     @Named("mapToJson")

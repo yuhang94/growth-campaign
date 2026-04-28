@@ -1,5 +1,6 @@
 package io.growth.platform.campaign.api.dto;
 
+import io.growth.platform.campaign.api.enums.ActionExecutionMode;
 import io.growth.platform.campaign.api.enums.TriggerType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -25,6 +26,8 @@ public class CampaignCreateRequest {
     private TriggerType triggerType;
 
     private Integer priority;
+
+    private ActionExecutionMode defaultExecutionMode;
 
     private LocalDateTime startTime;
 

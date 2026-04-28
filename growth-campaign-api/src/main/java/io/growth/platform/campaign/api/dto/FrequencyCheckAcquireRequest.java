@@ -11,4 +11,5 @@ public class FrequencyCheckAcquireRequest {
     private String userId;
     private String idempotentKey;
     private Integer windowSec;
+    private Integer limit;
 }

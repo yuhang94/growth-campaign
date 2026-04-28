@@ -27,6 +27,9 @@ public class NormalizedBehaviorEventConsumer implements RocketMQListener<Normali
     public void onMessage(NormalizedBehaviorEvent message) {
         log.info("Received normalized behavior event: eventId={}, eventName={}, userId={}",
                 message.getEventId(), message.getEventName(), message.getUserId());
-        campaignTriggerService.handleNormalizedEvent(message);
+        campaignTriggerService.handleNormalizedEvent(
+                CampaignMQConfig.TOPIC_PROFILE_BEHAVIOR_EVENT_NORMALIZED,
+                message
+        );
     }
 }

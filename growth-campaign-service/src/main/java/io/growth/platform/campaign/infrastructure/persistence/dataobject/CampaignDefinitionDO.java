@@ -21,6 +21,7 @@ public class CampaignDefinitionDO {
     private String description;
     private String triggerType;
     private Integer priority;
+    private String defaultExecutionMode;
     private String status;
     private LocalDateTime startTime;
     private LocalDateTime endTime;

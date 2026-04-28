@@ -20,6 +20,9 @@ public class CampaignActionDO {
     private Integer stepNo;
     private String actionType;
     private String actionProvider;
+    private String executionMode;
+    private Integer timeoutSec;
+    private Integer maxRetryCount;
     private String actionConfigJson;
 
     @TableField(fill = FieldFill.INSERT)

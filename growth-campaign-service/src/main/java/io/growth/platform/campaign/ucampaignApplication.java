@@ -5,8 +5,10 @@ import io.growth.platform.campaign.client.ProfileSegmentClient;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
+@EnableScheduling
 @EnableFeignClients(basePackageClasses = {ProfileSegmentClient.class, FrequencyControlClient.class})
 public class ucampaignApplication {
 

@@ -1,5 +1,6 @@
 package io.growth.platform.campaign.api.dto;
 
+import io.growth.platform.campaign.api.enums.ActionExecutionMode;
 import io.growth.platform.campaign.api.enums.CampaignStatus;
 import io.growth.platform.campaign.api.enums.TriggerType;
 import lombok.Data;
@@ -16,6 +17,7 @@ public class CampaignDTO {
     private String description;
     private TriggerType triggerType;
     private Integer priority;
+    private ActionExecutionMode defaultExecutionMode;
     private CampaignStatus status;
     private LocalDateTime startTime;
     private LocalDateTime endTime;

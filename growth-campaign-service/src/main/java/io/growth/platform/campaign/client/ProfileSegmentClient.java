@@ -7,7 +7,7 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
-@FeignClient(name = "growth-profile", path = "/api/v1/profile/segments")
+@FeignClient(name = "growth-profile", url = "${feign.client.profile.url:http://localhost:8082}", path = "/api/v1/profile/segments")
 public interface ProfileSegmentClient {
 
     @PostMapping("/match")

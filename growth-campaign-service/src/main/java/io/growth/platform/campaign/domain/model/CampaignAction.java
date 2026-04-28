@@ -1,5 +1,6 @@
 package io.growth.platform.campaign.domain.model;
 
+import io.growth.platform.campaign.api.enums.ActionExecutionMode;
 import io.growth.platform.campaign.api.enums.CampaignActionType;
 import lombok.Data;
 
@@ -13,5 +14,8 @@ public class CampaignAction {
     private Integer stepNo;
     private CampaignActionType actionType;
     private String actionProvider;
+    private ActionExecutionMode executionMode;
+    private Integer timeoutSec;
+    private Integer maxRetryCount;
     private Map<String, Object> actionConfig;
 }

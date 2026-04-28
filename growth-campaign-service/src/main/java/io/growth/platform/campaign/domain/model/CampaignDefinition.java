@@ -2,6 +2,7 @@ package io.growth.platform.campaign.domain.model;
 
 import io.growth.platform.campaign.api.enums.CampaignStatus;
 import io.growth.platform.campaign.api.enums.TriggerType;
+import io.growth.platform.campaign.api.enums.ActionExecutionMode;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -16,6 +17,7 @@ public class CampaignDefinition {
     private String description;
     private TriggerType triggerType;
     private Integer priority;
+    private ActionExecutionMode defaultExecutionMode;
     private CampaignStatus status;
     private LocalDateTime startTime;
     private LocalDateTime endTime;
